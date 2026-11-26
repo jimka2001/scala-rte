@@ -125,7 +125,17 @@ case class SAtomic(ct: Class[?]) extends STerminal {
         else if (SAtomic.isFinal(ct) || SAtomic.isFinal(tp)) // if either is final
           Some(true)
         else if (SAtomic.isInterface(ct) || SAtomic.isInterface(tp)) // if either is an interface
-          Some(false) // TODO justify this choice.
+          // TODO (defect, confirmed by test): Some(false) claims that the two types overlap.
+          //   In the closed world view, two interfaces with no common class are disjoint, so the claim is wrong.
+          //   Suggested fix:
+          //     open world view:   Some(false), because a common subclass can be created;
+          //     closed world view: Some(false) if existsCommonInstantiatableSubclass(ct, tp), otherwise None.
+          //   Do NOT answer Some(true) merely because no common class is found: the class scan misses JDK
+          //   classes (see ReflectionUtils.computeSubclassesOf), e.g., String is both a CharSequence and a
+          //   Comparable.  Fix SAnd.inhabitedDown at the same time: it does not rely on this answer alone,
+          //   and it mishandles None.
+          //   Testing scheme: see the TODO at the top of GenusInterfaceDisjointTest.
+          Some(false)
         else // neither is final, and neither is an interface, and neither is a subclass of the other, so disjoint.
           Some(true)
       case _ => super.disjointDown(t)

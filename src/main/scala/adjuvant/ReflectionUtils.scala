@@ -43,6 +43,14 @@ object ReflectionUtils {
    * @param sup The superclass or interface to search for subclasses.
    * @return A sequence of discovered subclass Class[_] objects.
    */
+  // TODO (defect, confirmed by test): the scan (globalScanResult) does not find JDK classes such as String, so an
+  //   empty result, or a result with no common class, does not prove that no such class exists.
+  //   Suggested fix: call enableSystemJarsAndModules() on the ClassGraph (check the cost in time and memory), and
+  //   still treat "not found" as unproven, because custom class loaders and classes generated at run time can
+  //   escape any scan.  Check also SAtomic.apply, which returns SEmpty in the closed world view when no
+  //   instantiatable subclass is found (suspected, untested).
+  //   Testing scheme: for a few JDK interfaces (CharSequence, Comparable, Serializable), check that the class of
+  //   a sample value ("x", 1, 1.0) is found among the subclasses of each interface which the value belongs to.
   def computeSubclassesOf(sup: Class[?]): Seq[Class[?]] =
     subclassCache.getOrElseUpdate(sup, {
       val className = sup.getName

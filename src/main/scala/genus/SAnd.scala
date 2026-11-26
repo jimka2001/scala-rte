@@ -74,6 +74,14 @@ case class SAnd(override val tds: SimpleTypeD*) extends SCombination { // SAnd  
       case _ => throw new Error(s"expecting List of length 2")
     }) {
       Some(false)
+    // TODO (defect, confirmed by test): the following branch certifies an intersection as inhabited without
+    //   consulting the world view.  With numNonInterface <= 1 it accepts any number of interfaces, so in the
+    //   closed world view two interfaces with no common class are reported as inhabited.
+    //   Suggested fix: keep the shortcut for the open world view.  In the closed world view, answer Some(true)
+    //   only if a witness is found, namely an instantiatable class which is a subtype of every positive operand
+    //   and of no negated operand (also excluding the negated literals); otherwise fall through, so that an
+    //   unproven case answers None.
+    //   Testing scheme: see the TODO at the top of GenusInterfaceDisjointTest.
     } else if (tds.size > 1 && tds.forall{
       case SNot(SAtomic(_)) => true
       case SNot(_:SLiteral) => true
@@ -88,6 +96,15 @@ case class SAnd(override val tds: SimpleTypeD*) extends SCombination { // SAnd  
       // (and (not Float) (not (member 1 2 3)) java.lang.Comparable java.lang.Number) -> inhabited=true
       // (and  (not java.lang.CharSequence) java.math.BigDecimal) -> inhabited=true
       Some(true)
+    // TODO (suspected defect, found by reading the code, untested): the following branch returns Some(false),
+    //   i.e., "empty", if disjoint answers None for some pair, turning dont-know into a definite answer.
+    //   No pair answers Some(true) here, so emptiness is not proven.  Moreover, pairwise overlap does not
+    //   prove that three or more types have a common value.
+    //   Suggested fix: never answer Some(false) in this branch.  Answer Some(true) only if there are exactly two
+    //   operands which are provably not disjoint, or if a witness class is found; otherwise fall through to
+    //   the DNF and CNF attempts, and finally to None.
+    //   Today disjoint rarely answers None for two SAtomic types; the suggested fix of SAtomic.disjointDown
+    //   would make the case more frequent.
     } else if (tds.forall(atomicp)) {
       // if we have all atomic types (e.g. traits and abstract)
       //  and none are disjoint with another, then we assume
