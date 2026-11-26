@@ -279,6 +279,14 @@ object Adjuvant {
     }
   }
 
+  // TODO running the tests in batch (sbt test) opens windows showing finite automata graphs, which is annoying.
+  //   The viewers come through this function: GraphViz.dfaView (called by several test suites), and also
+  //   GnuPlot and graphcolor.PoliticalMap when their view flag is true.
+  //   Suggested fix: let this function consult one switch, and still return fileName when viewing is off, so that
+  //   the dot and png files are produced and the rendering code remains tested.  Keep viewing on by default for
+  //   demos and interactive use, and turn it off during tests with a system property set for all tests in
+  //   build.sbt, with an environment variable to turn it on again when debugging a test.  Setting the switch only
+  //   in AdjFunSuite is not enough, because KnownBugsSuite extends AnyFunSuite directly.
   def openGraphicalFile(fileName: String): String = {
     import java.awt.Desktop
 
