@@ -287,10 +287,23 @@ object Adjuvant {
   //   demos and interactive use, and turn it off during tests with a system property set for all tests in
   //   build.sbt, with an environment variable to turn it on again when debugging a test.  Setting the switch only
   //   in AdjFunSuite is not enough, because KnownBugsSuite extends AnyFunSuite directly.
+  // Whether openGraphicalFile may open a viewer, by the same rule as graph.view/viewing-enabled? in clojure-rte:
+  //   the JVM property rte.view (true or false) if it is set, which build.sbt sets to false while testing;
+  //   otherwise false in a CI/CD pipeline, and true elsewhere.
+  def viewingEnabled(): Boolean =
+    sys.props.get("rte.view") match {
+      case Some(p) => p.toBoolean
+      case None => !List("CI", "GITLAB_CI", "GITHUB_ACTIONS")
+        .exists(name => sys.env.get(name).exists(v => v.trim.nonEmpty && v.toLowerCase != "false"))
+    }
+
   def openGraphicalFile(fileName: String): String = {
     import java.awt.Desktop
 
-    if (Desktop.isDesktopSupported) {
+    if (!viewingEnabled()) {
+      // the file has been written, but no viewer is opened
+    }
+    else if (Desktop.isDesktopSupported) {
       // See: https://users.scala-lang.org/t/uri-syntaxexception-illegal-character-in-authority-at-index-7/8777
       Desktop.getDesktop.browse(java.nio.file.Paths.get(fileName).toUri)
     }

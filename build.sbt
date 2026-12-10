@@ -41,3 +41,12 @@ libraryDependencies += "org.typelevel" %% "cats-core" % "2.10.0"
 libraryDependencies ++= Seq(
   "org.clojure" % "clojure" % "1.11.1"
   )
+
+// Tests open no viewer.  To see the pictures:  sbt -Drte.view=true test
+Test / testOptions ++= {
+  var setHere = false
+  Seq(
+    Tests.Setup(() => if (sys.props.get("rte.view").isEmpty) { sys.props("rte.view") = "false"; setHere = true }),
+    Tests.Cleanup(() => if (setHere) { sys.props.remove("rte.view"); setHere = false })
+  )
+}
