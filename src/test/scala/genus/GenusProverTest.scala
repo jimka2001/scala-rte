@@ -48,6 +48,96 @@ class GenusProverTest extends AdjFunSuite {
     assert(SAtomic(classOf[Nothing]).inhabited.contains(false))
   }
 
+  // If A is a subtype of M, and B is a subtype of (not M), then A and B are disjoint.  A and B are built so that
+  // such an M exists by construction.  "Don't know" is allowed; a claim of overlap is not.
+  // The proofs need Boolean reasoning and at most one class link, so a pass says little about harder facts.
+  test("separated types are disjoint") {
+    val string = SAtomic(classOf[String])
+    val int = SAtomic(classOf[Integer])
+    val awkward: Vector[SimpleTypeD] = Vector(
+      STop, SEmpty, SAnd(string, int), string, int, SAtomic(classOf[Number]), SAtomic(classOf[Object]),
+      SAtomic(classOf[java.lang.Comparable[?]]), SAtomic(classOf[java.io.Serializable]), SAtomic(classOf[Throwable]),
+      SAtomic(classOf[java.lang.Boolean]), SMember(1, 2), SEql("a"), SSatisfies((_: Any) => false, "never"))
+
+    // Links (m, n) with m a subtype of n, according to the host language rather than to genus.  With them the two
+    // sides name different types, so a proof cannot be found by matching terms.
+    val classes: List[(Class[?], Class[?])] = List(
+      (classOf[Integer], classOf[Number]), (classOf[java.lang.Long], classOf[Number]),
+      (classOf[Number], classOf[java.io.Serializable]), (classOf[String], classOf[CharSequence]),
+      (classOf[String], classOf[java.lang.Comparable[?]]), (classOf[java.lang.Boolean], classOf[java.io.Serializable]),
+      (classOf[RuntimeException], classOf[Exception]), (classOf[Exception], classOf[Throwable]),
+      (classOf[Throwable], classOf[java.io.Serializable]))
+    for ((sub, sup) <- classes) assert(sup.isAssignableFrom(sub), s"$sub $sup")
+    var links: List[(SimpleTypeD, SimpleTypeD)] =
+      classes.map { case (sub, sup) => (SAtomic(sub), SAtomic(sup)) } ++ List((SMember(1, 2), int), (SEql("a"), string))
+    for (_ <- 1 to 3) // chains of links: a subtype of b and b of c gives a subtype of c
+      links = (links ++ (for {(a, b) <- links; (c, d) <- links if b == c} yield (a, d))).distinct
+
+    val random = new scala.util.Random
+
+    def choose[T](xs: Seq[T]): T = xs(random.nextInt(xs.size))
+
+    def part(): SimpleTypeD =
+      if (random.nextInt(10) < 3) choose(awkward) else randomType(random.nextInt(3))
+
+    // same M on both sides
+    def separated(): (SimpleTypeD, SimpleTypeD) = {
+      val m = part()
+      val p = part()
+      val q = part()
+      val x = part()
+      val y = part()
+      val z = part()
+      choose(List[(SimpleTypeD, SimpleTypeD)](
+        (SAnd(m, x), SAnd(SNot(m), y)),
+        (p, SAnd(SNot(SOr(p, x)), y)), // M = (or p x)
+        (SAnd(m, x), SNot(SOr(m, y))),
+        (SOr(SAnd(m, x), SAnd(m, z)), SAnd(SNot(m), y)),
+        (SOr(p, q), SAnd(z, SNot(p), SNot(q))))) // M = (or p q)
+    }
+
+    // A lies within m, B outside n, where m is a subtype of n
+    def chained(): (SimpleTypeD, SimpleTypeD) = {
+      val (m, n) = choose(links)
+      val x = part()
+      val y = part()
+      val z = part()
+      (choose(List[SimpleTypeD](m, SAnd(m, x), SOr(SAnd(m, x), SAnd(m, z)))),
+        choose(List[SimpleTypeD](SNot(n), SAnd(SNot(n), y))))
+    }
+
+    val forms: List[(String, SimpleTypeD => SimpleTypeD)] = List(
+      ("as built", t => t),
+      ("canonical", t => t.canonicalize()),
+      ("dnf", t => t.canonicalize(Some(NormalForm.Dnf))),
+      ("cnf", t => t.canonicalize(Some(NormalForm.Cnf))))
+    val failures = scala.collection.mutable.ListBuffer[String]()
+    val wanted = num_random_tests / 2
+    for ((family, draw) <- List(("separated", () => separated()), ("chained", () => chained()))) {
+      var checked = 0
+      var attempts = 0
+      while (checked < wanted && attempts < 20 * num_random_tests) {
+        attempts += 1
+        val (a, b) = draw()
+        // an empty type is trivially disjoint from every type
+        if (!a.inhabited.contains(false) && !b.inhabited.contains(false)) {
+          checked += 1
+          val (formA, rewriteA) = choose(forms)
+          val (formB, rewriteB) = choose(forms)
+          val a1 = rewriteA(a)
+          val b1 = rewriteB(b)
+          val d12 = a1.disjoint(b1)
+          val d21 = b1.disjoint(a1)
+          val inhabited = SAnd(a1, b1).inhabited
+          if (d12.contains(false) || d21.contains(false) || inhabited.contains(true))
+            failures += s"$family a($formA)=$a1 b($formB)=$b1 disjoint=$d12 reversed=$d21 inhabited=$inhabited"
+        }
+      }
+      assert(checked == wanted, s"too few non-empty pairs: $family")
+    }
+    assert(failures.isEmpty, s"${failures.size} failures, shortest: ${failures.minByOption(_.length)}")
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
