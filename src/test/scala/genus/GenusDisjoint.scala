@@ -68,6 +68,19 @@ class GenusDisjoint extends AdjFunSuite {
     assert(SEmpty.disjoint(STop).contains(true))
   }
 
+  // ported from t-disjoint-commutative in clojure-rte: two determinate answers must agree
+  test("disjoint symmetry") {
+    for {_ <- 1 to num_random_tests
+         depth <- 0 to 4} {
+      val t1 = randomType(depth)
+      val t2 = randomType(depth)
+      val d12 = t1.disjoint(t2)
+      val d21 = t2.disjoint(t1)
+      assert(d12.isEmpty || d21.isEmpty || d12 == d21,
+             s"\nt1=$t1\nt2=$t2\nt1.disjoint(t2)=$d12 t2.disjoint(t1)=$d21")
+    }
+  }
+
   test("disjoint SuperType") {
     assert(atomicTypesSeq().forall(STop.disjoint(_).contains(false)))
     assert(atomicTypesSeq().forall(_.disjoint(STop).contains(false)))
