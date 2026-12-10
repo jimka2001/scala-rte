@@ -239,6 +239,12 @@ class GenusProverTest extends AdjFunSuite {
           for (c <- sample if less(b, c) && !less(a, c))
             report("transitive", s"$a < $b < $c")
       }
+    // found by shrinking a random failure: in DNF, one order merged the lists of values before (member false true)
+    // was rewritten to Boolean, and the other order after
+    val values1 = SOr(SMember(false, true), SEql("c"))
+    val values2 = SOr(SEql("c"), SMember(false, true))
+    assert(SAnd(SOr(STop), values1).canonicalize(Some(NormalForm.Dnf)) ==
+             SAnd(values2, SOr(STop)).canonicalize(Some(NormalForm.Dnf)))
     val boolean = List[SimpleTypeD](SAtomic(classOf[java.lang.Boolean]), SMember(false, true), SEql(5))
     for (i <- 1 to num_random_tests) {
       val operands =
