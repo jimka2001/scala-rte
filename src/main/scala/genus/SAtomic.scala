@@ -90,7 +90,9 @@ case class SAtomic(ct: Class[?]) extends STerminal {
     assert(wv == SAtomic.getWorldView(),
            s"object $this was created with $wv but is being used with ${SAtomic.getWorldView()}")
 
-    if (ct.isAssignableFrom(classOf[Nothing]))
+    // compare for identity: the class which represents Nothing extends Throwable, so isAssignableFrom would also
+    // accept Throwable and java.io.Serializable, which have members
+    if (ct == classOf[Nothing])
       Some(false)
     else if (wv == ClosedWorldView) {
       // TODO, I think this check is not necessary, the factory function returns SEmpty in this case
