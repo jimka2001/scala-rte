@@ -40,7 +40,12 @@ case class SSatisfies(f   : Any => Boolean, printable:String) extends STerminal 
   override protected def subtypepDown(t: SimpleTypeD): Option[Boolean] = super.subtypepDown(t)
 
   override def cmpToSameClassObj(t:SimpleTypeD):Boolean = {
-    s"$this" < s"$t"
+    t match {
+      case that: SSatisfies if this != that && s"$this" == s"$that" =>
+        // different predicates may have one printed name
+        if (f != that.f) TieBreak.less(f, that.f) else TieBreak.less(printable, that.printable)
+      case _ => s"$this" < s"$t"
+    }
   }
 }
 

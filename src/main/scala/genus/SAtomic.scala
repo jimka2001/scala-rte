@@ -235,7 +235,8 @@ case class SAtomic(ct: Class[?]) extends STerminal {
       false
     else td match {
       // this < td ?
-      case SAtomic(cl) => s"$ct" < s"$cl"
+      // classes of different class loaders may have one name
+      case SAtomic(cl) => if (s"$ct" != s"$cl") s"$ct" < s"$cl" else TieBreak.less(ct, cl)
       case _ => super.cmpToSameClassObj(td) // throws an exception
     }
   }

@@ -198,6 +198,69 @@ class GenusProverTest extends AdjFunSuite {
     assert(worst.isEmpty, worst.map { case (k, m) => s"\n$k: $m" }.mkString)
   }
 
+  // Combinations sort their operands, so that two ways of writing a type become identical.  So the comparison must
+  // be a strict total order, and the order of the operands must not show in the canonical forms.
+  test("type ordering") {
+    val never: Any => Boolean = _ => false
+    val always: Any => Boolean = _ => true
+    val basic: List[SimpleTypeD] = List(
+      STop, SEmpty, SAtomic(classOf[Integer]), SAtomic(classOf[java.lang.Long]), SAtomic(classOf[String]),
+      SAtomic(classOf[java.util.Date]), SAtomic(classOf[java.sql.Date]), SEql(1), SEql(1L), SEql(1.0), SEql(true),
+      SEql('1'), SEql("1"), SMember(1, 2), SMember(1L, 2), SMember(1.0, 2), SSatisfies(never, "same"),
+      SSatisfies(always, "same"))
+    class Alike { // different values which print alike
+      override def toString: String = "alike"
+    }
+    val alike1 = new Alike
+    val alike2 = new Alike
+    val tricky = basic ++ List(SNot(SEql(1)), SNot(SEql(1L)), SNot(SAtomic(classOf[java.util.Date])),
+                               SNot(SAtomic(classOf[java.sql.Date])), SEql(alike1), SEql(alike2),
+                               SMember(alike1, 2), SMember(alike2, 2))
+    val random = new scala.util.Random
+    val sample: Vector[SimpleTypeD] = (tricky ++ List.fill(40)(randomType(random.nextInt(4)))).toVector
+    val values: Seq[Any] = interestingValues.toSeq ++
+      Seq[Any](1, 1L, 1.0, true, '1', "1", 2, new java.util.Date(0), new java.sql.Date(0), alike1, alike2)
+    val worst = scala.collection.mutable.Map[String, String]()
+
+    def report(claim: String, message: String): Unit =
+      if (!worst.contains(claim) || message.length < worst(claim).length)
+        worst(claim) = message
+
+    def less(a: SimpleTypeD, b: SimpleTypeD): Boolean = genus.Types.cmpTypeDesignators(a, b)
+
+    for (a <- sample; b <- sample)
+      if (a == b) {
+        if (values.exists(v => a.typep(v) != b.typep(v)))
+          report("equal types have the same members", s"$a == $b")
+      } else {
+        if (less(a, b) && less(b, a)) report("not ordered both ways", s"$a <> $b")
+        if (!less(a, b) && !less(b, a)) report("different types are not tied", s"$a ~ $b")
+        if (less(a, b))
+          for (c <- sample if less(b, c) && !less(a, c))
+            report("transitive", s"$a < $b < $c")
+      }
+    // found by shrinking a random failure: in DNF, one order merged the lists of values before (member false true)
+    // was rewritten to Boolean, and the other order after
+    val values1 = SOr(SMember(false, true), SEql("c"))
+    val values2 = SOr(SEql("c"), SMember(false, true))
+    assert(SAnd(SOr(STop), values1).canonicalize(Some(NormalForm.Dnf)) ==
+             SAnd(values2, SOr(STop)).canonicalize(Some(NormalForm.Dnf)))
+    val boolean = List[SimpleTypeD](SAtomic(classOf[java.lang.Boolean]), SMember(false, true), SEql(5))
+    for (i <- 1 to num_random_tests) {
+      val operands =
+        if (i == 1) boolean else List.fill(2 + random.nextInt(3))(sample(random.nextInt(sample.size)))
+      val shuffled = if (i == 1) boolean.reverse else random.shuffle(operands)
+      for ((t1, t2) <- List((SAnd(operands *), SAnd(shuffled *)), (SOr(operands *), SOr(shuffled *)));
+           (form, nf) <- List(("canonical", None), ("dnf", Some(NormalForm.Dnf)), ("cnf", Some(NormalForm.Cnf)))) {
+        val c1 = t1.canonicalize(nf)
+        val c2 = t2.canonicalize(nf)
+        if (c1 != c2)
+          report(s"shuffled operands, same $form form", s"$t1 gives $c1 but $t2 gives $c2")
+      }
+    }
+    assert(worst.isEmpty, worst.map { case (k, m) => s"\n$k: $m" }.mkString)
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {

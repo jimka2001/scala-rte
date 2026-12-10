@@ -50,8 +50,10 @@ object Types {
         false
       else if (a._1 != b._1)
         cmpTypeDesignators(a._1, b._1)
-      else
+      else if (a._2.toString != b._2.toString)
         a._2.toString < b._2.toString
+      else
+        TieBreak.less(a._2, b._2) // different values may print alike
     }
 
     xs.map(x => (SAtomic(x.getClass), x)).distinct.sortWith(cmp) match {
