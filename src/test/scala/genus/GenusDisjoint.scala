@@ -75,6 +75,16 @@ class GenusDisjoint extends AdjFunSuite {
     assert(STop.disjoint(STop).contains(false))
   }
 
+  // Regression test: STop.disjointDown once answered Some(false) for every argument which is not literally SEmpty.
+  test("disjoint SuperType with an empty type which is not SEmpty") {
+    val empty = SOr(SEmpty, SEmpty)
+    assert(empty.disjoint(STop).contains(true))
+    assert(STop.disjoint(empty).contains(true))
+    // nothing is known about an opaque predicate, so neither answer may be given
+    val opaque = SSatisfies((_: Any) => false, "never")
+    assert(STop.disjoint(opaque).isEmpty)
+  }
+
   test("disjoint AtomicType") {
     SAtomic.withOpenWorldView {
       val numericType = SAtomic(classOf[java.lang.Number])

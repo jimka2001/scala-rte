@@ -16,10 +16,8 @@ object STop extends STerminal {
   override protected def inhabitedDown: Some[Boolean] = Some(true)
 
   override protected def disjointDown(t: SimpleTypeD): Option[Boolean] = {
-    t match {
-      case SEmpty => Some(true)
-      case _ => Some(false)
-    }
+    // STop is disjoint from t exactly when t is empty
+    t.inhabited.map(!_)
   }
 
   override protected def subtypepDown(t: SimpleTypeD): Option[Boolean] = {
