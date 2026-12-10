@@ -13,6 +13,14 @@ trait SharedLeft
 trait SharedRight
 class SharedImpl extends SharedLeft with SharedRight
 
+// Three interfaces which overlap pairwise, although no class implements all three.
+trait TripleA
+trait TripleB
+trait TripleC
+class TripleAB extends TripleA with TripleB
+class TripleBC extends TripleB with TripleC
+class TripleAC extends TripleA with TripleC
+
 // TODO testing scheme for disjoint and inhabited, to be run in both world views.
 //  1. Fixed cases: (a) two unrelated interfaces; (b) two interfaces with a common class; (c) two JDK interfaces
 //     with a common JDK class; (d) three interfaces which overlap pairwise but have no common class;
@@ -75,6 +83,15 @@ class GenusInterfaceDisjointTest extends AdjFunSuite {
       val b = SAtomic(classOf[SharedRight])
       report("closed", a, b)
       assert(!a.disjoint(b).contains(true))
+    }
+  }
+
+  // IGNORED, a known defect (case (d) of the testing scheme above): SAnd.inhabitedDown certifies the empty
+  // intersection of three interfaces as inhabited.
+  ignore("closed world: pairwise overlap does not prove a three-way intersection inhabited") {
+    SAtomic.withClosedWorldView {
+      val abc = SAnd(SAtomic(classOf[TripleA]), SAtomic(classOf[TripleB]), SAtomic(classOf[TripleC]))
+      assert(!abc.inhabited.contains(true), "the empty intersection is certified inhabited")
     }
   }
 
