@@ -68,6 +68,23 @@ class GenusDisjoint extends AdjFunSuite {
     assert(SEmpty.disjoint(STop).contains(true))
   }
 
+  // explicit cases for a defect which STop.disjointDown had, in which the answer depended on the order
+  test("disjoint symmetry cases") {
+    val emptyOr = SOr(SEmpty, SEmpty)
+    val emptyAnd = SAnd(SAtomic(classOf[Integer]), SNot(SAtomic(classOf[Integer])))
+    val noCommonValue = SAnd(SAtomic(classOf[String]), SAtomic(classOf[Integer]))
+    val never = SSatisfies((_: Any) => false, "never")
+    for ((t1, t2, expected) <- List[(SimpleTypeD, SimpleTypeD, Option[Boolean])](
+      (STop, emptyOr, Some(true)),
+      (SOr(STop), emptyOr, Some(true)),
+      (STop, emptyAnd, Some(true)),
+      (STop, noCommonValue, Some(true)),
+      (STop, never, None))) {
+      assert(t1.disjoint(t2) == expected, s"$t1.disjoint($t2)")
+      assert(t2.disjoint(t1) == expected, s"$t2.disjoint($t1)")
+    }
+  }
+
   // ported from t-disjoint-commutative in clojure-rte: two determinate answers must agree
   test("disjoint symmetry") {
     for {_ <- 1 to num_random_tests
