@@ -147,9 +147,10 @@ case class SAnd(override val tds: SimpleTypeD*) extends SCombination { // SAnd  
     // (disjoint? (and String (not (member a b c 1 2 3))) java.lang.Comparable)
     else if (inhabited_t2
              && inhabited_this
-             && tds.exists(t1 =>
-                             t1.subtypep(t2).contains(true)
-                             || t2.subtypep(t1).contains(true)))
+             // either some operand lies within t2, and then so does this; or t2 lies within every operand,
+             // and then t2 lies within this.  It does not suffice that t2 lie within some operand.
+             && (tds.exists(_.subtypep(t2).contains(true))
+                 || tds.forall(t2.subtypep(_).contains(true))))
       Some(false)
 
     else

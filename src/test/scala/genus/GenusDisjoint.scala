@@ -85,6 +85,17 @@ class GenusDisjoint extends AdjFunSuite {
     }
   }
 
+  // Regression test: SAnd.disjointDown once concluded that two types overlap because one lies within some operand
+  // of the intersection.
+  test("disjoint of an intersection with a union which one operand contains") {
+    val int = SAtomic(classOf[Integer])
+    val long = SAtomic(classOf[java.lang.Long])
+    val x = SAnd(SAtomic(classOf[Number]), SNot(int), SNot(long))
+    val y = SOr(int, long)
+    assert(x.disjoint(y).contains(true))
+    assert(y.disjoint(x).contains(true))
+  }
+
   // ported from t-disjoint-commutative in clojure-rte: two determinate answers must agree
   test("disjoint symmetry") {
     for {_ <- 1 to num_random_tests
