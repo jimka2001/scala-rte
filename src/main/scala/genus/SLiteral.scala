@@ -47,10 +47,15 @@ abstract class SLiteral(val xs:Vector[(SimpleTypeD,Any)]) extends STerminal {
   }
 
   override def canonicalizeOnce(nf: Option[NormalForm] = None): SimpleTypeD = {
-    // Member(true,false) should be the same as SAtomic(java.lang.Boolean)
-    if (this == SMember.trueOrFalse)
-      SAtomic(classOf[java.lang.Boolean])
-    else
+    // A list of values which holds both true and false is written as Boolean, or as Boolean together with the other
+    // values.  The rule applies to any such list, so that the result does not depend on whether lists were merged
+    // before or after it fired.
+    val values = xs.map(_._2)
+    if (values.contains(true) && values.contains(false)) {
+      val boolean = SAtomic(classOf[java.lang.Boolean])
+      val others = values.filterNot(v => v == true || v == false)
+      if (others.isEmpty) boolean else SOr(boolean, Types.createMember(others))
+    } else
       super.canonicalizeOnce(nf)
   }
 
@@ -72,7 +77,7 @@ abstract class SLiteral(val xs:Vector[(SimpleTypeD,Any)]) extends STerminal {
               else if ( a.toString != b.toString)
                 a.toString < b.toString
               else
-                throw new Exception(s"cannot compare $this vs $t because two unequal elements print the same: $a{.toString}")
+                TieBreak.less(a, b) // different values may print alike
           }
         }
         comp(xs.toList, ys.toList)

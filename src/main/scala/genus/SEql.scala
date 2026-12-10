@@ -72,8 +72,10 @@ case class SEql(a: (SimpleTypeD,Any)) extends SLiteral(Vector(a)) {
           case (td:SimpleTypeD,b:Any) =>
             if (a._1 != td)
               cmpTypeDesignators(a._1,td)
-            else
+            else if (a._2.toString != b.toString)
               a._2.toString < b.toString
+            else
+              TieBreak.less(a._2, b) // different values may print alike
         }
       case _ => super.cmpToSameClassObj(t)  // throws an exception
     }
