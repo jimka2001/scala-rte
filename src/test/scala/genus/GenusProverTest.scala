@@ -138,6 +138,66 @@ class GenusProverTest extends AdjFunSuite {
     assert(failures.isEmpty, s"${failures.size} failures, shortest: ${failures.minByOption(_.length)}")
   }
 
+  // Rewriting a type does not change which values belong to it.  So membership of the sample values must not change,
+  // and no determinate answer of subtypep, disjoint, or inhabited may become the opposite one.
+  test("answers agree across forms") {
+    val string = SAtomic(classOf[String])
+    val int = SAtomic(classOf[Integer])
+    val awkward: Vector[SimpleTypeD] = Vector(
+      STop, SEmpty, SAnd(string, int), string, int, SAtomic(classOf[Number]), SAtomic(classOf[Object]),
+      SAtomic(classOf[java.lang.Comparable[?]]), SAtomic(classOf[java.io.Serializable]), SAtomic(classOf[Throwable]),
+      SAtomic(classOf[java.lang.Boolean]), SMember(1, 2), SEql("a"), SSatisfies((_: Any) => false, "never"))
+    val random = new scala.util.Random
+
+    def choose[T](xs: Seq[T]): T = xs(random.nextInt(xs.size))
+
+    def part(): SimpleTypeD =
+      if (random.nextInt(10) < 3) choose(awkward) else randomType(random.nextInt(3))
+
+    def compound(): SimpleTypeD = random.nextInt(5) match {
+      case 0 => part()
+      case 1 => SAnd(part(), part())
+      case 2 => SOr(part(), part())
+      case 3 => SNot(part())
+      case _ => SAnd(part(), SNot(part()))
+    }
+
+    val forms: List[(String, SimpleTypeD => SimpleTypeD)] = List(
+      ("as built", t => t),
+      ("canonical", t => t.canonicalize()),
+      ("dnf", t => t.canonicalize(Some(NormalForm.Dnf))),
+      ("cnf", t => t.canonicalize(Some(NormalForm.Cnf))))
+    val questions: List[(String, (SimpleTypeD, SimpleTypeD) => Option[Boolean])] = List(
+      ("subtypep(a, b)", (a, b) => a.subtypep(b)),
+      ("subtypep(b, a)", (a, b) => b.subtypep(a)),
+      ("disjoint(a, b)", (a, b) => a.disjoint(b)),
+      ("inhabited(a)", (a, _) => a.inhabited))
+    val worst = scala.collection.mutable.Map[String, String]()
+
+    def report(claim: String, message: String): Unit =
+      if (!worst.contains(claim) || message.length < worst(claim).length)
+        worst(claim) = message
+
+    for (_ <- 1 to num_random_tests) {
+      val a = compound()
+      val b = compound()
+      val (formA, rewriteA) = choose(forms)
+      val (formB, rewriteB) = choose(forms.tail)
+      val a1 = rewriteA(a)
+      val b1 = rewriteB(b)
+      def context: String = s"a=$a b=$b rewritten($formA, $formB) a1=$a1 b1=$b1"
+      for (v <- interestingValues if a.typep(v) != a1.typep(v) || b.typep(v) != b1.typep(v))
+        report("membership", s"v=$v $context")
+      for ((name, ask) <- questions) {
+        val before = ask(a, b)
+        val after = ask(a1, b1)
+        if (before.isDefined && after.isDefined && before != after)
+          report(name, s"$before became $after: $context")
+      }
+    }
+    assert(worst.isEmpty, worst.map { case (k, m) => s"\n$k: $m" }.mkString)
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {

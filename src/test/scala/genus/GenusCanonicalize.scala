@@ -466,7 +466,7 @@ class GenusCanonicalize extends AdjFunSuite {
   test("randomized testing of canonicalize") {
     for {_ <- 0 to num_random_tests/2
          td = randomType(5)
-         can = td.canonicalize(Some(Dnf))
+         can = td.canonicalize()
          dnf = td.canonicalize(Some(Dnf))
          td_inhabited = td.inhabited
          can_inhabited = can.inhabited
