@@ -335,7 +335,7 @@ class GenusProverTest extends AdjFunSuite {
       ("10", (c, _) => c.conversion10()), ("11", (c, _) => c.conversion11()), ("12", (c, _) => c.conversion12()),
       ("13", (c, _) => c.conversion13()), ("14", (c, _) => c.conversion14()), ("15", (c, _) => c.conversion15()),
       ("16", (c, _) => c.conversion16()), ("17", (c, _) => c.conversion17()), ("D1", (c, _) => c.conversionD1()),
-      ("D3", (c, _) => c.conversionD3()), ("177", (c, _) => c.conversion177()),
+      ("D3", (c, _) => c.conversionD3()), ("finite-type", (c, _) => c.conversionFiniteType()),
       ("1063", (c, _) => c.conversion1063()), ("98", (c, _) => c.conversion98()),
       ("99", (c, nf) => c.conversion99(nf)))
     val fired = scala.collection.mutable.Map(rules.map(_._1 -> 0) *)
