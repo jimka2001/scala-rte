@@ -416,6 +416,20 @@ class GenusProverTest extends AdjFunSuite {
     assert(SAnd(and *).canonicalize() == SEql(true))
   }
 
+  // the dual of (and Boolean (not (= true))) being (= false)
+  test("Boolean within an or") {
+    val notBoolean: SimpleTypeD = SNot(SAtomic(classOf[Boolean]))
+    val text: SimpleTypeD = SAtomic(classOf[String])
+    val pairs: List[(SimpleTypeD, SimpleTypeD)] = List(
+      (SOr(notBoolean, SEql(true)), SNot(SEql(false))),
+      (SOr(notBoolean, SEql(false)), SNot(SEql(true))),
+      (SOr(notBoolean, SEql(true), text), SNot(SEql(false))),
+      (SOr(notBoolean, SMember(false, true)), STop))
+    for {(given_, expected) <- pairs
+         nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))}
+      assert(given_.canonicalize(nf) == expected.canonicalize(nf), s"$nf: $given_")
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {

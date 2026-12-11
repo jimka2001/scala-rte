@@ -1118,20 +1118,24 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("combo conversion 177"){
-    // [an:boolean] (and Boolean (not (= true))) means (= false),  and likewise with true and false exchanged
-    // [or:boolean] (or (= true) (= false) X) -> (or Boolean X)
+    // [co:boolean] (and Boolean (not (= true))) means (= false),  dually (or (not Boolean) (= true)) means (not (= false))
     class ClassX
     val X = SAtomic(classOf[ClassX])
     val b = SAtomic(classOf[Boolean])
     // SAnd
-    assert(SAnd(b, SNot(SEql(false))).conversion177() == SEql(true))
-    assert(SAnd(b, SNot(SEql(true))).conversion177() == SEql(false))
-    assert(SAnd(b, SNot(SEql(false)), X).conversion177() == SAnd(SEql(true),X))
-    assert(SAnd(b , SNot(SEql(true)), X).conversion177() == SAnd(SEql(false),X))
+    assert(SAnd(b, SNot(SEql(false))).conversion177() == SAnd(SEql(true), SNot(SEql(false))))
+    assert(SAnd(b, SNot(SEql(true))).conversion177() == SAnd(SEql(false), SNot(SEql(true))))
+    assert(SAnd(b, SNot(SEql(false)), X).conversion177() == SAnd(SEql(true), SNot(SEql(false)), X))
+    assert(SAnd(b , SNot(SEql(true)), X).conversion177() == SAnd(SEql(false), SNot(SEql(true)), X))
 
+    assert(SAnd(b, X).conversion177() == SAnd(b, X))
     // SOr
-    assert(SOr(SEql(true),SEql(false)).conversion177() == b)
-    assert(SOr(SEql(true),SEql(false), X).conversion177() == SOr(b, X))
+    assert(SOr(SNot(b), SEql(true), X).conversion177() == SOr(SNot(SEql(false)), SEql(true), X))
+    assert(SOr(SNot(b), SEql(false)).conversion177() == SOr(SNot(SEql(true)), SEql(false)))
+    assert(SOr(SNot(b), X).conversion177() == SOr(SNot(b), X))
+    // two values make up the type, without a rule of their own
+    assert(SOr(SEql(true), SEql(false)).canonicalize() == b)
+    assert(SOr(SEql(true), SEql(false), X).canonicalize() == SOr(b, X).canonicalize())
   }
   test("discovered 1063 and"){
     // [co:negated_combination] (and A (not (and B C))) -> (and A (or (not B) (not C))),  and dually

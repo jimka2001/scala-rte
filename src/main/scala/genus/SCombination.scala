@@ -444,7 +444,27 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
     create(tds.map(_.canonicalize(nf)))
   }
 
-  def conversion177(): SimpleTypeD
+  def conversion177(): SimpleTypeD = {
+    // [co:boolean] (and Boolean (not (= true))) means (= false),  dually (or (not Boolean) (= true)) means (not (= false))
+    val boolean = fromValueList(SAtomic(classOf[Boolean])) // Boolean in an and, (not Boolean) in an or
+    if (!tds.contains(boolean))
+      this
+    else {
+      // the lists of values which an operand excludes from an and, or adds to an or
+      val listed = tds.flatMap {
+        case SNot(td) => valueList(td)
+        case td => valueList(SNot(td))
+      }.flatMap(_.xs.map(_._2))
+      val remaining = Seq(false, true).filterNot(v => listed.contains(v))
+      if (remaining.size == 2)
+        this
+      else {
+        val replacement = fromValueList(Types.createMember(remaining))
+        create(tds.map(td => if (td == boolean) replacement else td))
+      }
+    }
+  }
+
   // the normal form of the other kind: CNF within an and, DNF within an or
   def toDualNf(td: SimpleTypeD): SimpleTypeD
 
