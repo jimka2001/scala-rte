@@ -427,7 +427,6 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
       "4" -> conversion4,
       "5" -> conversion5,
       "6" -> conversion6,
-      "7" -> (() => { conversion7(nf) }),
       "8" -> conversion8,
       "9" -> conversion9,
       "10" -> conversion10,
@@ -443,7 +442,10 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
       "177" -> conversion177,
       "1063" -> conversion1063,
       "98" -> conversion98,
-      "99" -> (() => { conversion99(nf) })
+      "99" -> (() => { conversion99(nf) }),
+      // distribution comes last: its result depends on the operands it is given, so they must already be
+      // simplified and sorted
+      "7" -> (() => { conversion7(nf) })
       ))
   }
 

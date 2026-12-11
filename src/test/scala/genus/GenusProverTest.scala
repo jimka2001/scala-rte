@@ -289,6 +289,24 @@ class GenusProverTest extends AdjFunSuite {
     assert(!b.subtypep(numbers01).contains(true))
   }
 
+  // Found by shrinking a random failure in pyrte: the inner and is empty, but in one order the CNF was distributed
+  // before the operands were simplified.
+  test("CNF does not depend on operand order") {
+    val even: Any => Boolean = {
+      case i: Integer => i % 2 == 0
+      case _ => false
+    }
+    val e = SSatisfies(even, "even")
+    val x = SEql(3.14)
+    val i = SAtomic(classOf[Integer])
+    val t1 = SOr(SAnd(e, SAnd(x, i)), e)
+    val t2 = SOr(e, SAnd(SAnd(i, x), e))
+    for (nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))) {
+      assert(t1.canonicalize(nf) == e, s"$nf")
+      assert(t2.canonicalize(nf) == e, s"$nf")
+    }
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
