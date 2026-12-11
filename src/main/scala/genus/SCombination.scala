@@ -444,24 +444,37 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
     create(tds.map(_.canonicalize(nf)))
   }
 
-  def conversion177(): SimpleTypeD = {
-    // [co:boolean] (and Boolean (not (= true))) means (= false),  dually (or (not Boolean) (= true)) means (not (= false))
-    val boolean = fromValueList(SAtomic(classOf[Boolean])) // Boolean in an and, (not Boolean) in an or
-    if (!tds.contains(boolean))
-      this
-    else {
-      // the lists of values which an operand excludes from an and, or adds to an or
-      val listed = tds.flatMap {
-        case SNot(td) => valueList(td)
-        case td => valueList(SNot(td))
-      }.flatMap(_.xs.map(_._2))
-      val remaining = Seq(false, true).filterNot(v => listed.contains(v))
-      if (remaining.size == 2)
-        this
-      else {
-        val replacement = fromValueList(Types.createMember(remaining))
-        create(tds.map(td => if (td == boolean) replacement else td))
+  def conversionFiniteType(): SimpleTypeD = {
+    // [co:finite_type] a finite type or its negation keeps only the values the other operands leave open: (and Boolean (not (= true))) -> (= false)
+    def isList(td: SimpleTypeD): Boolean = td match {
+      case _: SLiteral => true
+      case SNot(_: SLiteral) => true
+      case _ => false
+    }
+    def isNegated(td: SimpleTypeD): Boolean = td match {
+      case SNot(_) => true
+      case _ => false
+    }
+    def rewrite(td: SimpleTypeD): Option[SimpleTypeD] = {
+      val (negated, named) = td match {
+        case SNot(s) => (true, s)
+        case s => (false, s)
       }
+      SCombination.finiteTypes.get(named).flatMap { values =>
+        // Not the lists of values of the same sign as td: other rules merge those with what replaces td here, which
+        // could give back the finite type, and so on forever.
+        val others = tds.filter(x => x != td && !(isList(x) && isNegated(x) == negated))
+        val kept = comboFilter(values, (v: Any) => create(others).typep(v))
+        if (kept.size < values.size) {
+          val member = Types.createMember(kept)
+          Some(if (negated) SNot(member) else member)
+        } else
+          None
+      }
+    }
+    tds.view.flatMap(td => rewrite(td).map(replacement => (td, replacement))).headOption match {
+      case Some((td, replacement)) => create(tds.map(x => if (x == td) replacement else x))
+      case None => this
     }
   }
 
@@ -501,7 +514,7 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
       "17" -> conversion17,
       "D1" -> conversionD1,
       "D3" -> conversionD3,
-      "177" -> conversion177,
+      "finite-type" -> conversionFiniteType,
       "1063" -> conversion1063,
       "98" -> conversion98,
       "99" -> (() => { conversion99(nf) }),
@@ -554,4 +567,9 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
   override def searchReplaceDown(search: SimpleTypeD, replace: SimpleTypeD): SimpleTypeD = {
     create(tds.map(td => td.searchReplaceInType(search, replace)))
   }
+}
+
+object SCombination {
+  // The values of each finite type.  Only a type which can never gain a value belongs in the table.
+  val finiteTypes: Map[SimpleTypeD, Seq[Any]] = Map(SAtomic(classOf[Boolean]) -> Seq(false, true))
 }

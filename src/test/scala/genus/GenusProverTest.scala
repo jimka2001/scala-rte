@@ -335,7 +335,7 @@ class GenusProverTest extends AdjFunSuite {
       ("10", (c, _) => c.conversion10()), ("11", (c, _) => c.conversion11()), ("12", (c, _) => c.conversion12()),
       ("13", (c, _) => c.conversion13()), ("14", (c, _) => c.conversion14()), ("15", (c, _) => c.conversion15()),
       ("16", (c, _) => c.conversion16()), ("17", (c, _) => c.conversion17()), ("D1", (c, _) => c.conversionD1()),
-      ("D3", (c, _) => c.conversionD3()), ("177", (c, _) => c.conversion177()),
+      ("D3", (c, _) => c.conversionD3()), ("finite-type", (c, _) => c.conversionFiniteType()),
       ("1063", (c, _) => c.conversion1063()), ("98", (c, _) => c.conversion98()),
       ("99", (c, nf) => c.conversion99(nf)))
     val fired = scala.collection.mutable.Map(rules.map(_._1 -> 0) *)
@@ -425,6 +425,27 @@ class GenusProverTest extends AdjFunSuite {
       (SOr(notBoolean, SEql(false)), SNot(SEql(true))),
       (SOr(notBoolean, SEql(true), text), SNot(SEql(false))),
       (SOr(notBoolean, SMember(false, true)), STop))
+    for {(given_, expected) <- pairs
+         nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))}
+      assert(given_.canonicalize(nf) == expected.canonicalize(nf), s"$nf: $given_")
+  }
+
+  // Boolean has two values, so the other operands of an and or an or can settle them, one by one
+  test("finite type with other operands") {
+    val boolean: SimpleTypeD = SAtomic(classOf[java.lang.Boolean])
+    val t: SimpleTypeD = SEql(true)
+    val f: SimpleTypeD = SEql(false)
+    val p: SimpleTypeD = SSatisfies((a: Any) => a == true || a == 2, "p") // true of true, not of false
+    val pairs: List[(SimpleTypeD, SimpleTypeD)] = List(
+      (SOr(t, f, p), SOr(boolean, p)),
+      (SAnd(SNot(t), SNot(f), SNot(p)), SAnd(SNot(boolean), SNot(p))),
+      (SAnd(boolean, SNot(t), SNot(p)), f),
+      (SAnd(boolean, SNot(p)), f),
+      (SOr(SNot(boolean), t, p), SNot(f)),
+      (SOr(SNot(boolean), p), SNot(f)),
+      (SOr(boolean, p), SOr(f, p)),
+      (SOr(boolean, t), boolean),
+      (SAnd(SNot(boolean), SNot(t)), SNot(boolean)))
     for {(given_, expected) <- pairs
          nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))}
       assert(given_.canonicalize(nf) == expected.canonicalize(nf), s"$nf: $given_")
