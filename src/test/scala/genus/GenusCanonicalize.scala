@@ -567,6 +567,7 @@ class GenusCanonicalize extends AdjFunSuite {
       testDnfInverse(randomType(2))
   }
   test("combo conversion14"){
+    // [co:merge_members] member lists:  and -> intersection,  or -> union
     // (or (member 1 2 3) (member 2 3 4 5)) --> (member 1 2 3 4 5)
     // (or String (member 1 2 "3") (member 2 3 4 "5")) --> (or String (member 1 2 4))
     val S = SAtomic(classOf[String])
@@ -587,6 +588,7 @@ class GenusCanonicalize extends AdjFunSuite {
                     SMember(1, 2, 3, 4, 5)))
   }
   test("combo conversion13"){
+    // [co:merge_not_members] negated member lists:  and -> negated union,  or -> negated intersection
     assert(SAnd(classOf[String],
                 SNot(SMember("1", "2")),
                 SNot(SMember("3", "4"))).conversion13()
@@ -595,6 +597,7 @@ class GenusCanonicalize extends AdjFunSuite {
                      ))
   }
   test("and conversion20"){
+    // [co:member_and_not_member] (member X) with (not (member Y)):  and -> (member X-Y),  or -> (not (member Y-X))
     val S = SAtomic(classOf[String])
     assert(SAnd(S,SMember(1,2,3,4),SNot(SMember(3,4,5,6))).conversion15()
              == SAnd(S,SMember(1,2)))
@@ -637,6 +640,7 @@ class GenusCanonicalize extends AdjFunSuite {
     }
   }
   test("combo conversion16") {
+    // [co:prune_values] drop the listed values whose membership the other operands already decide
     val S = SAtomic(classOf[String])
     val values = List("a", "b", "c", "c", 1, 2, 3, 4, true)
     for {td <- Seq(SAnd(S, SMember("a", "b", "c", 1, 2, 3)),
@@ -667,6 +671,7 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("combo conversion17"){
+    // [co:merge_clauses] (or (and A B) (and A (not B))) -> (or A A),  and dually
     val odd = SSatisfies((a:Any) => a match {
       case a:Int => a%2 != 0 // because e.g., -5 % 2 = -1, rather than 1
       case _ => false
@@ -697,6 +702,7 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("combo conversionC12"){
+    // [co:drop_complemented] (or (and A X B) (not X)) -> (or (and A B) (not X)),  and dually
 
     trait TraitA
     trait TraitB
@@ -718,6 +724,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == SAnd(SOr(A,B,C),SNot(X)))
   }
   test("combo conversion11"){
+    // [co:absorb] (or A (and (not A) B)) -> (or A B),  (or A (and A B)) -> A,  and dually
     trait TraitA
     trait TraitB
     trait TraitC
@@ -765,6 +772,7 @@ class GenusCanonicalize extends AdjFunSuite {
     assert(SAnd(A, B, C).conversion11() == SAnd(A,B,C))
   }
   test("combo conversion9") {
+    // [co:drop_negation] (or (and A B C) (and A (not B) C)):  the clause with (not B) loses it,  and dually
     trait TraitA
     trait TraitB
     trait TraitC
@@ -851,6 +859,7 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("and conversionD1"){
+    // [co:member_only] (and (member ...) X) -> (member those in the whole and),  (or (not (member ...)) X) -> (not (member those in no operand))
     // SAnd(SMember(42,43,44), A, B, C)
     //  ==> SMember(42,44)
     assert(SAnd(SMember(1, 2, 3, "hello", "world"), SInt).conversionD1()
@@ -863,6 +872,7 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("combo conversionD3") {
+    // [co:disjoint_pair] (and A B) -> empty,  (or (not A) (not B)) -> top,  if A and B are disjoint
     // discover a disjoint pair
     assert(SAnd(SMember(1, 2, 3), SMember(4, 5, 6)).conversionD3()
              == SEmpty)
@@ -912,6 +922,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == SAnd(SOr(SNot(A),B,C),SOr(A,SNot(B),C),X))
   }
   test("combo conversion10"){
+    // [co:redundant_type] A <: B:  (and A B C) -> (and A C),  (or A B C) -> (or B C)
     // (and A B) --> (and A) if  A is subtype of B
     assert(SAnd(SMember(1, 2, 3), SMember(1, 2)).conversion10()
              == SMember(1,2))
@@ -965,6 +976,7 @@ class GenusCanonicalize extends AdjFunSuite {
       }
   }
   test("combo conversion1"){
+    // [co:trivial] (and) -> top,  (or) -> empty,  (and x) -> x,  (or x) -> x
     // (and) -> STop,  unit=STop,   zero=SEmpty
     // (or) -> SEmpty, unit=SEmpty,   zero=STop
     assert(SAnd().conversion1() == STop)
@@ -978,6 +990,7 @@ class GenusCanonicalize extends AdjFunSuite {
     assert(SOr(SEql(1),SEql(2)).conversion1() == SOr(SEql(1),SEql(2)))
   }
   test("combo conversion2"){
+    // [co:zero] (and A empty B) -> empty,  (or A top B) -> top
     // (and A B SEmpty C D) -> SEmpty,  unit=STop,   zero=SEmpty
     // (or A B STop C D) -> STop,     unit=SEmpty,   zero=STop
     assert(SAnd(SEql(1),SEql(2),SEmpty,SEql(3),SEql(4)).conversion2()
@@ -986,6 +999,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == STop)
   }
   test("combo conversion3"){
+    // [co:complement] (and A (not A)) -> empty,  (or A (not A)) -> top
     // (and A (not A)) --> SEmpty,  unit=STop,   zero=SEmpty
     // (or A (not A)) --> STop,     unit=SEmpty, zero=STop
     assert(SAnd(SEql(1),SNot(SEql(1))).conversion3()
@@ -994,6 +1008,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == STop)
   }
   test("combo conversion4"){
+    // [co:unit] (and A top B) -> (and A B),  (or A empty B) -> (or A B)
     // SAnd(A,STop,B) ==> SAnd(A,B),  unit=STop,   zero=SEmpty
     // SOr(A,SEmpty,B) ==> SOr(A,B),  unit=SEmpty, zero=STop
     assert(SAnd(SEql(1),STop,SEql(2)).conversion4()
@@ -1002,6 +1017,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == SOr(SEql(1),SEql(2)))
   }
   test("combo conversion5"){
+    // [co:duplicate] (and A B A) -> (and A B),  (or A B A) -> (or A B)
     // (and A B A C) -> (and A B C)
     // (or A B A C) -> (or A B C)
     assert(SAnd(SEql(1),SEql(2),SEql(1),SEql(3)).conversion5()
@@ -1010,6 +1026,7 @@ class GenusCanonicalize extends AdjFunSuite {
              == SOr(SEql(2),SEql(1),SEql(3)))
   }
   test("combo conversion6"){
+    // [co:flatten] (and A (and B C)) -> (and A B C),  (or A (or B C)) -> (or A B C)
     // (and A (and B C) D) --> (and A B C D)
     // (or A (or B C) D) --> (or A B C D)
     val a = SEql(1)
@@ -1023,6 +1040,7 @@ class GenusCanonicalize extends AdjFunSuite {
   }
 
   test("combo conversion8"){
+    // [co:subtype_complement] A <: B:  (and A (not B)) -> empty,  (or B (not A)) -> top
     abstract class ClassA
     val A = SAtomic(classOf[ClassA])
     class ClassB extends ClassA
@@ -1046,7 +1064,62 @@ class GenusCanonicalize extends AdjFunSuite {
     assert(SOr(SAtomic(classOf[Integer]),SEql(1)).canonicalize() == SAtomic(classOf[Integer]))
     assert(SOr(SAtomic(classOf[Integer]),SEql(1L)).canonicalize() == SOr(SAtomic(classOf[Integer]),SEql(1L)))
   }
+  test("combo conversion7") {
+    // [co:distribute] convert to DNF or CNF, whichever is requested
+    val (a, b, c) = (SEql("a"), SEql("b"), SEql("c"))
+    assert(SAnd(a, SOr(b, c)).asInstanceOf[SCombination].conversion7(Some(Dnf)) == SOr(SAnd(a, b), SAnd(a, c)))
+    assert(SOr(a, SAnd(b, c)).asInstanceOf[SCombination].conversion7(Some(Cnf)) == SAnd(SOr(a, b), SOr(a, c)))
+    assert(SAnd(a, SOr(b, c)).asInstanceOf[SCombination].conversion7(None) == SAnd(a, SOr(b, c)))
+  }
+
+  test("combo conversion98") {
+    // [co:sort] sort the operands
+    val (a, b, c) = (SEql("a"), SEql("b"), SEql("c"))
+    assert(SAnd(b, c, a).asInstanceOf[SCombination].conversion98() == SAnd(a, b, c))
+    assert(SOr(b, c, a).asInstanceOf[SCombination].conversion98() == SOr(a, b, c))
+  }
+
+  test("combo conversion99") {
+    // [co:operands] simplify each operand
+    val (a, b) = (SEql("a"), SEql("b"))
+    assert(SAnd(SOr(a), SAnd(b)).asInstanceOf[SCombination].conversion99(None) == SAnd(a, b))
+    assert(SOr(SOr(a), SAnd(b)).asInstanceOf[SCombination].conversion99(None) == SOr(a, b))
+  }
+
+  // Each simplification rule carries a tag and a one-line statement, "[co:name] ...", which its test repeats.
+  // Search for the tag to go from a rule to its test and back.
+  test("rule tags") {
+    val tag = """^\s*// (\[(?:co|an|or):\w+\] .*)$""".r
+    val member = """^  (?:(?:override|private|protected|lazy) )*(?:def|val) .*""".r
+    val rule = """^  def (conversion\w+)\(.*=.*""".r
+
+    def sources(directory: String): List[(String, List[String])] =
+      new java.io.File(directory).listFiles.toList.filter(_.getName.endsWith(".scala")).map { file =>
+        val source = scala.io.Source.fromFile(file)
+        try (file.getName, source.getLines().toList) finally source.close()
+      }
+
+    def tags(lines: List[String]): List[String] = lines.collect { case tag(statement) => statement }
+
+    val code = sources("src/main/scala/genus")
+    val inCode = code.flatMap(f => tags(f._2)).toSet
+    val inTests = sources("src/test/scala/genus").flatMap(f => tags(f._2)).toSet
+    val untagged = for {(name, lines) <- code
+                        (line, i) <- lines.zipWithIndex
+                        found <- rule.findFirstMatchIn(line)
+                        body = lines.drop(i + 1).takeWhile(l => !member.matches(l))
+                        if tags(body).isEmpty}
+    yield s"$name: ${found.group(1)}"
+    assert(inCode.nonEmpty)
+    assert(untagged.isEmpty, "rules without a tag")
+    assert((inCode -- inTests).isEmpty, "rules whose tag and statement no test repeats")
+    assert((inTests -- inCode).isEmpty, "tests whose tag and statement match no rule")
+    assert(inCode.map(_.takeWhile(_ != ']')).size == inCode.size, "one tag, two statements")
+  }
+
   test("combo conversion 177"){
+    // [an:boolean] (and Boolean (not (= true))) means (= false),  and likewise with true and false exchanged
+    // [or:boolean] (or (= true) (= false) X) -> (or Boolean X)
     class ClassX
     val X = SAtomic(classOf[ClassX])
     val b = SAtomic(classOf[Boolean])
@@ -1061,6 +1134,7 @@ class GenusCanonicalize extends AdjFunSuite {
     assert(SOr(SEql(true),SEql(false), X).conversion177() == SOr(b, X))
   }
   test("discovered 1063 and"){
+    // [co:negated_combination] (and A (not (and B C))) -> (and A (or (not B) (not C))),  and dually
     val I = SAtomic(classOf[Integer])
     val T = SAnd(I, SNot(SAnd(I, SNot(SEql(1)))))
 

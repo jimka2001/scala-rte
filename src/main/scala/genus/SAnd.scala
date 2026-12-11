@@ -170,47 +170,19 @@ case class SAnd(override val tds: SimpleTypeD*) extends SCombination { // SAnd  
     } else
       super.subtypepDown(t)
   }
-  def conversionD1():SimpleTypeD = {
-    // dual of SOr:conversionD1
-    // Note this isn't this consumed in conversionC16,
-    //  conversionC16 converts SAnd(SMember(42,43,44,"a","b","c"),SInt)
-    //       to SAnd(SMember(42,43,44),SInt)
-    // while conversionA1() converts it to
-    //       SMember(42,43,44)
-
-    // SAnd(SMember(42,43,44), A, B, C)
-    //  ==> SMember(42,44)
-    tds.find(memberp) match {
-      case Some(m:SLiteral) =>
-        createMemberFromPairs(m.xs.filter { case (_: SimpleTypeD, b: Any) => typep(b) })
-      case _ => this
-    }
+  def valueList(td: SimpleTypeD): Option[SLiteral] = td match {
+    case m: SLiteral => Some(m)
+    case _ => None
   }
 
-  def conversionD3():SimpleTypeD = {
-    // discover a disjoint pair
-    if (tds.tails.exists(ts => ts.nonEmpty && ts.tail.exists(b => b.disjoint(ts.head).contains(true))))
-      SEmpty
-    else
-      this
-  }
-  def conversion1063():SimpleTypeD = {
-    val search = tds.find {
-      case SNot(SAnd(_*)) => true
-      case _ => false
-    }
-    if( search.nonEmpty)
-      create(tds.map{td =>
-        if (td == search.get)
-          td.toCnf
-        else
-          td
-      })
-    else
-      this
-  }
+  def fromValueList(td: SimpleTypeD): SimpleTypeD = td
+
+  def disjointCandidates: Seq[SimpleTypeD] = tds
+
+  def toDualNf(td: SimpleTypeD): SimpleTypeD = td.toCnf
 
   def conversion177(): SimpleTypeD = {
+    // [an:boolean] (and Boolean (not (= true))) means (= false),  and likewise with true and false exchanged
     // SAnd(Boolean,SNot(true)) -> false
     // SAnd(Boolean,SNot(false)) -> true
     // SAnd(Boolean, SNot(true), X) -> SAnd(false, X)
