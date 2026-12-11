@@ -181,7 +181,13 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion10(): SimpleTypeD = {
     // [co:redundant_type] A <: B:  (and A B C) -> (and A C),  (or A B C) -> (or B C)
-    tds.find(sub => tds.exists { sup =>
+    // Operands may be equivalent, as Boolean and (member false true) are, and only one of them is kept.  Look at lists
+    // of values first, so that the list is the one kept whichever was written first: other rules can filter it.
+    val (lists, others) = tds.partition {
+      case _: SLiteral => true
+      case _ => false
+    }
+    (lists ++ others).find(sub => tds.exists { sup =>
       ((sub != sup)
         && annihilator(sub, sup).contains(true))
     }) match {
