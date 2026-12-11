@@ -399,6 +399,23 @@ class GenusProverTest extends AdjFunSuite {
     assert(never.isEmpty, s"rules which never applied: $never of $fired")
   }
 
+  // Boolean and (member false true) each contain the other; which of the two is written first must not matter
+  test("equivalent operands in any order") {
+    val boolean: SimpleTypeD = SAtomic(classOf[java.lang.Boolean])
+    val both: SimpleTypeD = SMember(false, true)
+    val always: SimpleTypeD = SSatisfies((_: Any) => true, "always")
+    val and: List[SimpleTypeD] = List(boolean, SNot(SAtomic(classOf[java.sql.Date])),
+                                      SOr(SAtomic(classOf[RandomType.Trait3X]), SEql(true)), both)
+    val or: List[SimpleTypeD] = List(boolean, both, always, SAtomic(classOf[String]))
+    for {(operands, combination) <- List((and, (tds: List[SimpleTypeD]) => SAnd(tds *)),
+                                         (or, (tds: List[SimpleTypeD]) => SOr(tds *)))
+         nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))} {
+      val forms = operands.permutations.map(p => combination(p).canonicalize(nf).toString).toSet
+      assert(forms.size == 1, s"$nf: $forms")
+    }
+    assert(SAnd(and *).canonicalize() == SEql(true))
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
