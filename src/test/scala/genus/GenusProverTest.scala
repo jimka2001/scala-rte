@@ -307,6 +307,98 @@ class GenusProverTest extends AdjFunSuite {
     }
   }
 
+  // Each rule of canonicalize, applied by itself, must not change which values belong to a type.  The other tests see
+  // only the result of all rules together, where a rule may never receive some inputs.
+  test("each simplification rule") {
+    val awkward: Vector[SimpleTypeD] = Vector(
+      STop, SEmpty, SAtomic(classOf[Integer]), SAtomic(classOf[String]), SAtomic(classOf[java.lang.Boolean]),
+      SAtomic(classOf[Number]), SAtomic(classOf[Object]), SAtomic(classOf[java.io.Serializable]), SMember(1, 2),
+      SMember(2, 3, "a"), SEql(1), SEql("a"), SEql(true), SMember(true, false))
+    val values: Seq[Any] = interestingValues.toSeq ++ Seq[Any](1, 2, 3, "a", true, false, 1.0, 1L)
+    val random = new scala.util.Random
+
+    def choose[T](xs: Seq[T]): T = xs(random.nextInt(xs.size))
+
+    def build(leaves: Seq[SimpleTypeD], depth: Int): SimpleTypeD =
+      (if (depth > 0) random.nextInt(6) else 0) match {
+        case 0 | 1 => choose(leaves)
+        case 2 => SNot(build(leaves, depth - 1))
+        case _ =>
+          val operands = List.fill(2 + random.nextInt(2))(build(leaves, depth - 1))
+          if (random.nextBoolean()) SAnd(operands *) else SOr(operands *)
+      }
+
+    val rules: List[(String, (SCombination, Option[NormalForm.NormalForm]) => SimpleTypeD)] = List(
+      ("1", (c, _) => c.conversion1()), ("2", (c, _) => c.conversion2()), ("3", (c, _) => c.conversion3()),
+      ("4", (c, _) => c.conversion4()), ("5", (c, _) => c.conversion5()), ("6", (c, _) => c.conversion6()),
+      ("7", (c, nf) => c.conversion7(nf)), ("8", (c, _) => c.conversion8()), ("9", (c, _) => c.conversion9()),
+      ("10", (c, _) => c.conversion10()), ("11", (c, _) => c.conversion11()), ("12", (c, _) => c.conversion12()),
+      ("13", (c, _) => c.conversion13()), ("14", (c, _) => c.conversion14()), ("15", (c, _) => c.conversion15()),
+      ("16", (c, _) => c.conversion16()), ("17", (c, _) => c.conversion17()), ("D1", (c, _) => c.conversionD1()),
+      ("D3", (c, _) => c.conversionD3()), ("177", (c, _) => c.conversion177()),
+      ("1063", (c, _) => c.conversion1063()), ("98", (c, _) => c.conversion98()),
+      ("99", (c, nf) => c.conversion99(nf)))
+    val fired = scala.collection.mutable.Map(rules.map(_._1 -> 0) *)
+    val failures = scala.collection.mutable.Map[String, String]()
+
+    for (_ <- 1 to 2 * num_random_tests) {
+      // few leaves per type, so that operands repeat, as many rules require
+      val leaves: Vector[SimpleTypeD] =
+        Vector.fill(2 + random.nextInt(3))(if (random.nextInt(10) < 6) choose(awkward) else randomType(1))
+      val operands = List.fill(1 + random.nextInt(4))(build(leaves, 2))
+      // two clauses differing only in one negation, as rules 9 and 17 require
+      def clauses(): SimpleTypeD = {
+        val List(a, b, c) = random.shuffle(awkward.toList).take(3)
+        val rest = if (random.nextBoolean()) List(c) else Nil
+        val more = if (random.nextBoolean()) List(build(leaves, 1)) else Nil
+        val positive = a :: b :: rest
+        val negative = a :: SNot(b) :: rest
+        if (random.nextBoolean()) SAnd((SOr(positive *) :: SOr(negative *) :: more) *)
+        else SOr((SAnd(positive *) :: SAnd(negative *) :: more) *)
+      }
+      val drawn =
+        if (random.nextInt(20) == 0) // Boolean beside the negation of its values, which chance alone rarely produces
+          SAnd(SAtomic(classOf[java.lang.Boolean]), SNot(choose(List(SEql(true), SEql(false), SMember(true, false)))),
+               build(leaves, 1))
+        else if (random.nextInt(10) == 0) clauses()
+        else if (random.nextInt(20) == 0) { // two negated lists side by side, as rule 13 requires
+          val List(first, second) =
+            random.shuffle(List[SimpleTypeD](SMember(1, 2), SMember(2, 3, "a"), SEql(1), SEql("a"))).take(2)
+          val operands = List(SNot(first), SNot(second), build(leaves, 1))
+          if (random.nextBoolean()) SAnd(operands *) else SOr(operands *)
+        }
+        else if (random.nextBoolean()) SAnd(operands *)
+        else SOr(operands *)
+      drawn match {
+        case td: SCombination =>
+          val nf = Some(choose(List(NormalForm.Dnf, NormalForm.Cnf)))
+          for ((name, rule) <- rules) {
+            val message: Option[String] =
+              try {
+                val result = rule(td, nf)
+                if (result == td)
+                  None
+                else {
+                  // Many rules rebuild the type, which alone turns (and x) into x.  That is the work of rule 1, so
+                  // another rule counts as applied only if it did something more.
+                  if (name == "1" || result != td.conversion1())
+                    fired(name) += 1
+                  values.find(v => td.typep(v) != result.typep(v)).map(v => s"v=$v $td -> $result")
+                }
+              } catch {
+                case e: Exception => Some(s"$e on $td")
+              }
+            for (m <- message if !failures.contains(name) || m.length < failures(name).length)
+              failures(name) = m
+          }
+        case _ => ()
+      }
+    }
+    assert(failures.isEmpty, failures.map { case (k, m) => s"\nrule $k: $m" }.mkString)
+    val never = rules.map(_._1).filter(fired(_) == 0)
+    assert(never.isEmpty, s"rules which never applied: $never of $fired")
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
