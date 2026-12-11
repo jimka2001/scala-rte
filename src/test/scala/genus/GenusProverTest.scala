@@ -430,6 +430,27 @@ class GenusProverTest extends AdjFunSuite {
       assert(given_.canonicalize(nf) == expected.canonicalize(nf), s"$nf: $given_")
   }
 
+  // Boolean has two values, so the other operands of an and or an or can settle them, one by one
+  test("finite type with other operands") {
+    val boolean: SimpleTypeD = SAtomic(classOf[java.lang.Boolean])
+    val t: SimpleTypeD = SEql(true)
+    val f: SimpleTypeD = SEql(false)
+    val p: SimpleTypeD = SSatisfies((a: Any) => a == true || a == 2, "p") // true of true, not of false
+    val pairs: List[(SimpleTypeD, SimpleTypeD)] = List(
+      (SOr(t, f, p), SOr(boolean, p)),
+      (SAnd(SNot(t), SNot(f), SNot(p)), SAnd(SNot(boolean), SNot(p))),
+      (SAnd(boolean, SNot(t), SNot(p)), f),
+      (SAnd(boolean, SNot(p)), f),
+      (SOr(SNot(boolean), t, p), SNot(f)),
+      (SOr(SNot(boolean), p), SNot(f)),
+      (SOr(boolean, p), SOr(f, p)),
+      (SOr(boolean, t), boolean),
+      (SAnd(SNot(boolean), SNot(t)), SNot(boolean)))
+    for {(given_, expected) <- pairs
+         nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))}
+      assert(given_.canonicalize(nf) == expected.canonicalize(nf), s"$nf: $given_")
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
