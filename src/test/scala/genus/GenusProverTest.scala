@@ -261,6 +261,34 @@ class GenusProverTest extends AdjFunSuite {
     assert(worst.isEmpty, worst.map { case (k, m) => s"\n$k: $m" }.mkString)
   }
 
+  // Boolean and (member false true) are the same set, however it is written.
+  test("Boolean has two values") {
+    val b = SAtomic(classOf[java.lang.Boolean])
+    val tf = SMember(false, true)
+    val listed = SMember(false, true, "c")
+    val joined = SOr(b, SEql("c"))
+    val notListed = SAnd(b, SNot(tf))
+    assert(b.subtypep(tf).contains(true))
+    assert(tf.subtypep(b).contains(true))
+    assert(notListed.inhabited.contains(false))
+    assert(b.disjoint(SNot(tf)).contains(true))
+    assert(SNot(tf).disjoint(b).contains(true))
+    assert(joined.subtypep(listed).contains(true))
+    assert(listed.subtypep(joined).contains(true))
+    assert(b.subtypep(SMember(false, true, 5)).contains(true))
+    assert(!b.subtypep(SEql(true)).contains(true))
+    for (nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))) {
+      assert(tf.canonicalize(nf) == b)
+      assert(SOr(SEql(true), SEql(false)).canonicalize(nf) == b)
+      assert(listed.canonicalize(nf) == joined.canonicalize(nf))
+      assert(SAnd(b, SNot(SEql(true))).canonicalize(nf) == SEql(false))
+      assert(notListed.canonicalize(nf) == SEmpty)
+    }
+    val numbers01 = SMember(0, 1)
+    assert(numbers01.canonicalize() == numbers01)
+    assert(!b.subtypep(numbers01).contains(true))
+  }
+
   // ported from t-prover-agrees-with-membership in clojure-rte: an answer true or false of disjoint, subtypep,
   // typeEquivalent, or inhabited is never contradicted by a value.  None is always allowed.
   test("prover agrees with membership") {
