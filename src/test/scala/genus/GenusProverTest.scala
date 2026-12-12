@@ -307,6 +307,65 @@ class GenusProverTest extends AdjFunSuite {
     }
   }
 
+  // The order of the rules may change the simplified form, but never which values belong to the type, and
+  // simplification must end whatever the order.  Distribution stays last.
+  test("rules in any order") {
+    val p: SimpleTypeD = SSatisfies((a: Any) => a == true || a == "a" || a == 1.5, "p")
+    val q: SimpleTypeD = SSatisfies((a: Any) => a == false || a == "b" || a == 2.5, "q")
+    val leaves: Vector[SimpleTypeD] = Vector(
+      STop, SEmpty, SAtomic(classOf[java.lang.Double]), SAtomic(classOf[String]), SAtomic(classOf[java.lang.Boolean]),
+      SAtomic(classOf[Integer]), SAtomic(classOf[Object]), SEql(true), SEql(false), SEql(1.5), SEql("a"),
+      SMember(1.5, 2.5), SMember("a", "b"), SMember(true, false), SMember(1.5, "a", true), p, q)
+    val values: Seq[Any] = Seq(true, false, 0, 1, 1.5, 2.5, 3.5, "a", "b", "c", ())
+    val seed = scala.util.Random.nextInt(1000000)
+    val chooser = new scala.util.Random(seed)
+
+    // a recipe, so that each order gets new objects and no result is remembered from another order
+    def recipe(depth: Int): () => SimpleTypeD =
+      (if (depth > 0) chooser.nextInt(5) else 0) match {
+        case 0 =>
+          val leaf = leaves(chooser.nextInt(leaves.size))
+          () => leaf
+        case 1 =>
+          val operand = recipe(depth - 1)
+          () => SNot(operand())
+        case _ =>
+          val operands = List.fill(2 + chooser.nextInt(2))(recipe(depth - 1))
+          if (chooser.nextBoolean()) () => SAnd(operands.map(_()) *)
+          else () => SOr(operands.map(_()) *)
+      }
+
+    var count = 0
+    SCombination.ruleOrder.withValue(rules => { count = rules.size; rules }) {
+      SAnd(p, q).canonicalize()
+    }
+    val orders = (0 until count - 1).toList :: List.fill(5)(chooser.shuffle((0 until count - 1).toList))
+    var failures: Map[String, String] = Map()
+    for {_ <- 1 to 150
+         make = recipe(List(1, 2, 2, 3)(chooser.nextInt(4)))
+         order <- orders
+         nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf))} {
+      var steps = 0
+      val reorder: SCombination.Rules => SCombination.Rules = rules => {
+        steps += 1
+        if (steps > 20000) throw new IllegalStateException("simplification does not end")
+        order.map(rules) :+ rules.last
+      }
+      val td = make()
+      def fail(kind: String, message: String): Unit =
+        if (!failures.contains(kind) || message.length < failures(kind).length)
+          failures += kind -> message
+      try {
+        val result = SCombination.ruleOrder.withValue(reorder)(td.canonicalize(nf))
+        values.find(v => td.typep(v) != result.typep(v))
+          .foreach(v => fail("membership changed", s"v=$v $nf $td -> $result order=$order"))
+      } catch {
+        case e: Throwable => fail(e.getClass.getSimpleName, s"${e.getMessage} on $nf $td order=$order")
+      }
+    }
+    assert(failures.isEmpty, s"seed=$seed $failures")
+  }
+
   // Each rule of canonicalize, applied by itself, must not change which values belong to a type.  The other tests see
   // only the result of all rules together, where a rule may never receive some inputs.
   test("each simplification rule") {

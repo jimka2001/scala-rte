@@ -495,7 +495,7 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   // SCombination(tds: SimpleTypeD*)
   override def canonicalizeOnce(nf: Option[NormalForm] = None): SimpleTypeD = {
-    findSimplifier(tag="SCombo", this, verbose=false, List[(String,() => SimpleTypeD)](
+    findSimplifier(tag="SCombo", this, verbose=false, SCombination.ruleOrder.value(List[(String,() => SimpleTypeD)](
       "1" -> conversion1,
       "2" -> conversion2,
       "3" -> conversion3,
@@ -521,7 +521,7 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
       // distribution comes last: its result depends on the operands it is given, so they must already be
       // simplified and sorted
       "7" -> (() => { conversion7(nf) })
-      ))
+      )))
   }
 
   // SCombination(tds: SimpleTypeD*)
@@ -570,6 +570,10 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 }
 
 object SCombination {
+  // For tests: how to reorder the rules which canonicalizeOnce tries.  Normally they are left as written.
+  type Rules = List[(String, () => SimpleTypeD)]
+  val ruleOrder = new scala.util.DynamicVariable[Rules => Rules](rules => rules)
+
   // The values of each finite type.  Only a type which can never gain a value belongs in the table.
   val finiteTypes: Map[SimpleTypeD, Seq[Any]] = Map(SAtomic(classOf[Boolean]) -> Seq(false, true))
 }
