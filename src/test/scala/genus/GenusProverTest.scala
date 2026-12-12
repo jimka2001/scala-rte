@@ -325,6 +325,27 @@ class GenusProverTest extends AdjFunSuite {
     assert(cases.map(_._1) == cases.map(_._2))
   }
 
+  // (or (not A) B) is everything if A is within B, however (not A) is written and whatever else is in the or;
+  // dually (and A (not B)) is empty
+  test("complement of a subtype in any company") {
+    val b: SimpleTypeD = SAtomic(classOf[java.lang.Byte])
+    val i: SimpleTypeD = SAtomic(classOf[Integer])
+    val comparable: SimpleTypeD = SAtomic(classOf[Comparable[?]])
+    val number: SimpleTypeD = SAtomic(classOf[Number])
+    val extras: List[SimpleTypeD] = List(SAtomic(classOf[String]), SEql(5), SMember("a", "b"))
+    val inOr: List[SimpleTypeD] = List(SNot(SOr(b, i)), SAnd(SNot(b), SNot(i)))
+    val inAnd: List[SimpleTypeD] = List(SNot(SAnd(number, comparable)), SOr(SNot(number), SNot(comparable)))
+    val wanted: Map[String, (SimpleTypeD, SimpleTypeD)] = (
+      inOr.zipWithIndex.flatMap { case (w, k) => List(
+        s"or $k" -> (SOr(w, comparable), STop), s"or $k X Y Z" -> (SOr(w :: comparable :: extras *), STop),
+        s"or $k X Y Z in front" -> (SOr(extras ++ List(comparable, w) *), STop)) } ++
+      inAnd.zipWithIndex.flatMap { case (w, k) => List(
+        s"and $k" -> (SAnd(w, i), SEmpty), s"and $k X Y Z" -> (SAnd(w :: i :: extras *), SEmpty),
+        s"and $k X Y Z in front" -> (SAnd(extras ++ List(i, w) *), SEmpty)) }).toMap
+    for (nf <- List(None, Some(NormalForm.Dnf), Some(NormalForm.Cnf)))
+      assert(wanted.filter { case (_, (td, expected)) => td.canonicalize(nf) != expected }.keySet.isEmpty, s"$nf")
+  }
+
   test("caching can be turned off") {
     var calls = 0
     SCombination.ruleOrder.withValue(rules => { calls += 1; rules }) {

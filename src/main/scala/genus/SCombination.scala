@@ -109,17 +109,25 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion7(nf: Option[NormalForm]): SimpleTypeD = {
     // [co:distribute] convert to DNF or CNF, whichever is requested
+    //   and: (and A (or B C)) -> (or (and A B) (and A C))   [DNF]
+    //   or:  (or A (and B C)) -> (and (or A B) (or A C))   [CNF]
     toNf(nf)
   }
 
   def conversion8(): SimpleTypeD = {
     // [co:subtype_complement] A <: B:  (and A (not B)) -> empty,  (or B (not A)) -> top
-    tds.find { a =>
-      tds.exists {
-        case SNot(b) if annihilator(a, b).contains(true) => true
-        case _ => false
-      }
-    } match {
+    //   and: (and A (not B)) -> empty   if A <: B;  also written out: (and A (or (not B) (not C))) -> empty   if A <: B and A <: C
+    //   or:  (or B (not A)) -> top   if A <: B;  also written out: (or C (and (not A) (not B))) -> top   if A <: C and B <: C
+    // The complement may be written out: (or (and (not A) (not B)) C) is (or (not (or A B)) C), top if A and B are
+    // within C, and dually.
+    val negated: Seq[SimpleTypeD] = tds.flatMap {
+      case SNot(b) => Seq(b)
+      case d if dualCombination(d) && d.asInstanceOf[SCombination].tds.nonEmpty
+        && d.asInstanceOf[SCombination].tds.forall(_.isInstanceOf[SNot]) =>
+        Seq(create(d.asInstanceOf[SCombination].tds.map { case SNot(x) => x }))
+      case _ => Seq()
+    }
+    tds.find(a => negated.exists(b => annihilator(a, b).contains(true))) match {
       case None => this
       case Some(_) => zero
     }
@@ -127,6 +135,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion9(): SimpleTypeD = {
     // [co:drop_negation] (or (and A B C) (and A (not B) C)):  the clause with (not B) loses it,  and dually
+    //   and: (and (or A B C) (or A (not B) C)) -> (and (or A B C) (or A C))
+    //   or:  (or (and A B C) (and A (not B) C)) -> (or (and A B C) (and A C))
     // (A+B+C)(A+!B+C)(X) -> (A+B+C)(A+C)(X)  (later -> (A+C)(X))
     // ABC + A!BC + X -> ABC + AC + X
 
@@ -202,6 +212,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion11(): SimpleTypeD = {
     // [co:absorb] (or A (and (not A) B)) -> (or A B),  (or A (and A B)) -> A,  and dually
+    //   and: (and A (or (not A) B)) -> (and A B),  (and A (or A B)) -> A
+    //   or:  (or A (and (not A) B)) -> (or A B),  (or A (and A B)) -> A
     // A + A! B -> A + B
     // A + AB --> A
     // A + AB + C --> A + C
@@ -235,6 +247,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion12(): SimpleTypeD = {
     // [co:drop_complemented] (or (and A X B) (not X)) -> (or (and A B) (not X)),  and dually
+    //   and: (and (or A X B) (not X)) -> (and (or A B) (not X))
+    //   or:  (or (and A X B) (not X)) -> (or (and A B) (not X))
     // AXBC + !X = ABC + !X
     tds.find {
       case SNot(x) => tds.exists {
@@ -253,6 +267,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion13():SimpleTypeD = {
     // [co:merge_not_members] negated member lists:  and -> negated union,  or -> negated intersection
+    //   and: (and (not (member 1 2)) (not (member 2 3))) -> (not (member 1 2 3))
+    //   or:  (or (not (member 1 2)) (not (member 2 3))) -> (not (member 2))
     // multiple !member
     // SOr( x,!{-1,1},!{1,2,3,4})
     //   --> SOr(x,!{1})   // intersection of non-member
@@ -278,6 +294,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
   }
   def conversion14():SimpleTypeD = {
     // [co:merge_members] member lists:  and -> intersection,  or -> union
+    //   and: (and (member 1 2) (member 2 3)) -> (member 2)
+    //   or:  (or (member 1 2) (member 2 3)) -> (member 1 2 3)
     val members = tds.collect{
       case m:SLiteral => m
     }
@@ -295,6 +313,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion15():SimpleTypeD = {
     // [co:member_and_not_member] (member X) with (not (member Y)):  and -> (member X-Y),  or -> (not (member Y-X))
+    //   and: (and (member 1 2 3) (not (member 2))) -> (member 1 3)
+    //   or:  (or (member 1 2) (not (member 2 3))) -> (not (member 3))
     // SAnd(X, member, not-member)
     // SOr(X, member,  not-member)
     def diffPairs(xs:Vector[(SimpleTypeD,Any)],ys:Vector[(SimpleTypeD,Any)]):Vector[(SimpleTypeD,Any)] = {
@@ -334,6 +354,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion16():SimpleTypeD = {
     // [co:prune_values] drop the listed values whose membership the other operands already decide
+    //   and: (and Double (not (member 1.0 2.0 "a" "b"))) -> (and Double (not (member 1.0 2.0)))
+    //   or:  (or Double (member 1.0 "a")) -> (or Double (= "a"))
     // Now (after conversions 13, 14, and 15, there is at most one SMember(...) and
     //   at most one SNot(SMember(...))
 
@@ -359,6 +381,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion17():SimpleTypeD = {
     // [co:merge_clauses] (or (and A B) (and A (not B))) -> (or A A),  and dually
+    //   and: (and (or A B) (or A (not B))) -> (and A A)
+    //   or:  (or (and A B) (and A (not B))) -> (or A A)
 
     // A !B + A B --> A
     // (A + !B)(A + B) -> A
@@ -436,16 +460,22 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion98():SimpleTypeD = {
     // [co:sort] sort the operands
+    //   and: (and C A B) -> (and A B C)
+    //   or:  (or C A B) -> (or A B C)
     create(tds.sortWith(cmpTypeDesignators))
   }
 
   def conversion99(nf:Option[NormalForm]):SimpleTypeD = {
     // [co:operands] simplify each operand
+    //   and: (and (or A A) B) -> (and A B)
+    //   or:  (or (and A A) B) -> (or A B)
     create(tds.map(_.canonicalize(nf)))
   }
 
   def conversionFiniteType(): SimpleTypeD = {
     // [co:finite_type] a finite type or its negation keeps only the values the other operands leave open: (and Boolean (not (= true))) -> (= false)
+    //   and: (and Boolean (not (= true))) -> (and (= false) (not (= true)))
+    //   or:  (or (not Boolean) (= true)) -> (or (not (= false)) (= true))
     def isList(td: SimpleTypeD): Boolean = td match {
       case _: SLiteral => true
       case SNot(_: SLiteral) => true
@@ -483,6 +513,8 @@ abstract class SCombination(val tds: SimpleTypeD*) extends SNode {
 
   def conversion1063(): SimpleTypeD = {
     // [co:negated_combination] (and A (not (and B C))) -> (and A (or (not B) (not C))),  and dually
+    //   and: (and A (not (and B C))) -> (and A (or (not B) (not C)))
+    //   or:  (or A (not (or B C))) -> (or A (and (not B) (not C)))
     val search = tds.find {
       case SNot(c: SCombination) => sameCombination(c)
       case _ => false
