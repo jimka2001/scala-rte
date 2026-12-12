@@ -71,8 +71,7 @@ abstract class SimpleTypeD { // SimpleTypeD
    * @return an optional Boolean which is true if t and this type are disjoint
    */
   def disjoint(td: SimpleTypeD): Option[Boolean] = {
-    knownDisjoint
-      .getOrElseUpdate((SAtomic.getWorldView(),td), locally {
+    Caching.lookup(knownDisjoint, (SAtomic.getWorldView(),td))(locally {
         val d1 = disjointDown(td)
         lazy val d2 = td.disjointDown(this)
         lazy val c1 = this.canonicalize()
@@ -106,7 +105,11 @@ abstract class SimpleTypeD { // SimpleTypeD
   // same computation not be done twice.
   protected def inhabitedDown: Option[Boolean] = None
 
-  lazy val inhabited: Option[Boolean] = inhabitedDown match {
+  def inhabited: Option[Boolean] = if (Caching.enabled) cachedInhabited else computeInhabited
+
+  private lazy val cachedInhabited: Option[Boolean] = computeInhabited
+
+  private def computeInhabited: Option[Boolean] = inhabitedDown match {
     case computed@Some(_) => computed
     case None if sampleValues.nonEmpty => Some(true)
     case _ => None
@@ -133,8 +136,7 @@ abstract class SimpleTypeD { // SimpleTypeD
    * @return an optional Boolean which is true if this type is a subtype of t
    */
   def subtypep(t: SimpleTypeD): Option[Boolean] = {
-    knownSubtypes
-      .getOrElseUpdate((SAtomic.getWorldView(),t),
+    Caching.lookup(knownSubtypes, (SAtomic.getWorldView(),t))(
                        locally {
                          lazy val orResult = t match {
                            case SOr(args@_*) if args.exists(a => subtypep(a).contains(true)) => Some(true)
@@ -180,11 +182,15 @@ abstract class SimpleTypeD { // SimpleTypeD
     }
   }
   
-  lazy val toDnf: SimpleTypeD = computeDnf()
+  def toDnf: SimpleTypeD = if (Caching.enabled) cachedDnf else computeDnf()
+
+  private lazy val cachedDnf: SimpleTypeD = computeDnf()
 
   def computeDnf(): SimpleTypeD = this
 
-  lazy val toCnf: SimpleTypeD = computeCnf()
+  def toCnf: SimpleTypeD = if (Caching.enabled) cachedCnf else computeCnf()
+
+  private lazy val cachedCnf: SimpleTypeD = computeCnf()
 
   def computeCnf(): SimpleTypeD = this
 
@@ -214,16 +220,19 @@ abstract class SimpleTypeD { // SimpleTypeD
   val canonicalizedHash: scala.collection.mutable.Map[Option[NormalForm], SimpleTypeD] = scala.collection.mutable.Map()
 
   def canonicalize(nf: Option[NormalForm] = None): SimpleTypeD = {
-    canonicalizedHash
-      .getOrElseUpdate(nf,
-                       // if not already memoized, then perhaps compute a new object, using fixed-point
-                       fixedPoint(this,
-                                  (t: SimpleTypeD) => t.canonicalizeOnce(nf = nf),
-                                  (a: SimpleTypeD, b: SimpleTypeD) => a.getClass == b.getClass && a == b))
-    // tell the perhaps new object it is already canonicalized
-    canonicalizedHash(nf).canonicalizedHash(nf) = canonicalizedHash(nf)
-    // return the perhaps new object which knows it is canonicalized
-    canonicalizedHash(nf)
+    // if not already memoized, then perhaps compute a new object, using fixed-point
+    def compute: SimpleTypeD = fixedPoint(this,
+                                          (t: SimpleTypeD) => t.canonicalizeOnce(nf = nf),
+                                          (a: SimpleTypeD, b: SimpleTypeD) => a.getClass == b.getClass && a == b)
+
+    if (!Caching.enabled)
+      compute
+    else {
+      val result = canonicalizedHash.getOrElseUpdate(nf, compute)
+      // tell the perhaps new object it is already canonicalized
+      result.canonicalizedHash(nf) = result
+      result
+    }
   }
 
   /** Returns whether this type is a recognizable supertype of another given type.
