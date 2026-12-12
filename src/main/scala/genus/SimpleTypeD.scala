@@ -107,9 +107,16 @@ abstract class SimpleTypeD { // SimpleTypeD
 
   def inhabited: Option[Boolean] = if (Caching.enabled) cachedInhabited else computeInhabited
 
+  // The values among which are all the inhabitants of this type, if it is a finite type from the table, or an
+  // intersection with one; otherwise None.
+  def finiteCandidates: Option[Seq[Any]] = this match {
+    case SAnd(tds*) => tds.view.flatMap(_.finiteCandidates).headOption
+    case _ => SCombination.finiteTypes.get(this)
+  }
+
   private lazy val cachedInhabited: Option[Boolean] = computeInhabited
 
-  private def computeInhabited: Option[Boolean] = inhabitedDown match {
+  private def computeInhabited: Option[Boolean] = finiteCandidates.map(values => Some(values.exists(typep))).getOrElse(inhabitedDown) match {
     case computed@Some(_) => computed
     case None if sampleValues.nonEmpty => Some(true)
     case _ => None
@@ -149,6 +156,9 @@ abstract class SimpleTypeD { // SimpleTypeD
                          if ((t.getClass eq this.getClass)
                            && (t == this))
                            Some(true)
+                         else if (finiteCandidates.nonEmpty)
+                           // each of the few values which belong to this type must belong to t
+                           Some(finiteCandidates.get.forall(v => !typep(v) || t.typep(v)))
                          else if (t.canonicalize() == STop)
                            Some(true)
                          else if (orResult.contains(true))

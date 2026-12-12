@@ -172,14 +172,9 @@ case class SAtomic(ct: Class[?]) extends STerminal {
           }
 
         case SMember(xs) => {
-          import SMember.trueOrFalse
-          // this strange piece of code is probably unnecessary.  I'm not sure how to
-          //   correctly write it, given the language constraints.
-          //   trueOrFalse has declared type SimpleTypeD, but it is actually SMember(true,false)
-          //   so in order to get the xs out of the SMember object we have to use a pattern
-          //   match with a useless 2nd case.
-          if (ct == classOf[java.lang.Boolean])
-            Some(trueOrFalse.xs.forall(p => xs.contains(p)))
+          // a finite type is a subtype of a list if the list holds all of its values
+          if (finiteCandidates.nonEmpty)
+            Some(finiteCandidates.get.forall(v => s.typep(v)))
           else
           // TODO, need to verify this assumption.  E.g., for an Algebraic Data Type?
             Some(false) // no member type exhausts all the values of an Atomic Type
