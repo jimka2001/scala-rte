@@ -307,6 +307,20 @@ class GenusProverTest extends AdjFunSuite {
     }
   }
 
+  test("caching can be turned off") {
+    var calls = 0
+    SCombination.ruleOrder.withValue(rules => { calls += 1; rules }) {
+      val td = SAnd(SAtomic(classOf[String]), SNot(SEql("a")))
+      td.canonicalize()
+      calls = 0
+      td.canonicalize()
+      assert(calls == 0 || !Caching.enabled, "the answer is remembered")
+      calls = 0
+      Caching.disabled(td.canonicalize())
+      assert(calls > 0, "the answer is computed again")
+    }
+  }
+
   // The order of the rules may change the simplified form, but never which values belong to the type, and
   // simplification must end whatever the order.  Distribution stays last.
   test("rules in any order") {
