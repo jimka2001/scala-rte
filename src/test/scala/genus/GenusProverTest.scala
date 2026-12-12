@@ -307,6 +307,24 @@ class GenusProverTest extends AdjFunSuite {
     }
   }
 
+  // Boolean has two values, so subtypep and inhabited can settle a question by asking about each of them
+  test("finite type in subtypep and inhabited") {
+    val boolean: SimpleTypeD = SAtomic(classOf[java.lang.Boolean])
+    val t: SimpleTypeD = SEql(true)
+    val f: SimpleTypeD = SEql(false)
+    val onlyTrue: SimpleTypeD = SSatisfies((a: Any) => a == true, "onlyTrue")
+    val onlyFalse: SimpleTypeD = SSatisfies((a: Any) => a == false, "onlyFalse")
+    val both: SimpleTypeD = SMember(true, false)
+    val cases: List[(Option[Boolean], Option[Boolean])] = List(
+      (boolean.subtypep(SOr(t, f)), Some(true)), (boolean.subtypep(t), Some(false)),
+      (SAnd(boolean, SNot(t)).subtypep(f), Some(true)), (SAnd(boolean, SNot(onlyTrue)).subtypep(f), Some(true)),
+      (SAnd(boolean, onlyTrue).subtypep(t), Some(true)), (SAnd(boolean, onlyTrue).subtypep(f), Some(false)),
+      (SAnd(boolean, SNot(both)).inhabited, Some(false)), (SAnd(boolean, SNot(t)).inhabited, Some(true)),
+      (SAnd(boolean, SNot(onlyTrue)).inhabited, Some(true)), (SAnd(boolean, onlyTrue, onlyFalse).inhabited, Some(false)),
+      (SAnd(boolean, SNot(onlyTrue), SNot(onlyFalse)).inhabited, Some(false)))
+    assert(cases.map(_._1) == cases.map(_._2))
+  }
+
   test("caching can be turned off") {
     var calls = 0
     SCombination.ruleOrder.withValue(rules => { calls += 1; rules }) {
